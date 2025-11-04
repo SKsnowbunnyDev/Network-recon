@@ -5,7 +5,12 @@ scan:
   top_ports:
     quick: 1000
     standard: 10000
-    full: 65535
+scan_type: "tcp_connect" # Type of scan: "tcp_connect", "syn" (requires CAP_NET_RAW)
+scan_threads: 10        # Number of concurrent threads for scanning
+service_detection: true # Enable/disable service version detection
+
+# Reporting options
+report_format: ["html", "md"]   # Output report format: "html", "json", "txt", "md"
 
 output:
   formats: ['html', 'json', 'markdown']

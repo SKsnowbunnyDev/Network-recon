@@ -20,7 +20,8 @@ class Config:
     DEFAULT_CONFIG = {
         'scan': {
             'timeout': 600,
-            'max_threads': 10,
+            'scan_threads': 10, # Changed from max_threads
+            'service_detection': True, # Added new option
             'common_ports': [21, 22, 23, 25, 53, 80, 110, 143, 443, 445, 993, 995, 1433, 1521, 3306, 3389, 5432, 5900, 6379, 8080, 8443, 9200, 27017],
             'top_ports': {
                 'quick': 1000,

@@ -37,7 +37,7 @@ class EnhancedNetworkReconPipeline:
         self.output_dir = Path(output_dir)
         self.scan_mode = scan_mode
         self.config = Config.load_config(config_file)
-        self.timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        self.timestamp = datetime.datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
         self.scan_dir = self.output_dir / f"scan_{self.timestamp}"
         self.progress = ProgressTracker()
         self.results = {
@@ -75,7 +75,7 @@ class EnhancedNetworkReconPipeline:
     🚀 Enhanced Automated Network Reconnaissance Pipeline
     🎯 Target: {self.target}
     📊 Scan Mode: {mode_display.get(self.scan_mode, self.scan_mode)}
-    ⚙️  Threads: {self.config['scan']['max_threads']}
+    ⚙️  Threads: {self.config['scan']['scan_threads']}
     🕐 Started: {datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
 {'='*70}{Colors.END}
 """
@@ -246,18 +246,19 @@ class EnhancedNetworkReconPipeline:
             })
             
         # Service detection
-        self.log("Performing comprehensive service detection...", "info")
-        service_scan = self.run_command([
-            "nmap", "-sV", "--version-all", "-O", 
-            self.config['nmap']['timing_template'], self.target,
-            "-oN", str(self.scan_dir / "02_service_detection.md")
-        ])
-        
-        phase_results["techniques"].append({
-            "name": "Service Version Detection",
-            "success": service_scan["success"],
-            "output_file": "02_service_detection.md"
-        })
+        if self.config['scan']['service_detection']:
+            self.log("Performing comprehensive service detection...", "info")
+            service_scan = self.run_command([
+                "nmap", "-sV", "--version-all", "-O", 
+                self.config['nmap']['timing_template'], self.target,
+                "-oN", str(self.scan_dir / "02_service_detection.md")
+            ])
+            
+            phase_results["techniques"].append({
+                "name": "Service Version Detection",
+                "success": service_scan["success"],
+                "output_file": "02_service_detection.md"
+            })
         
     def _fallback_advanced_scanning(self, phase_results):
         """Enhanced fallback scanning"""
@@ -268,20 +269,21 @@ class EnhancedNetworkReconPipeline:
         open_ports = NetworkScanner.async_port_scan(
             self.target, 
             common_ports,
-            max_threads=self.config['scan']['max_threads']
+            max_threads=self.config['scan']['scan_threads']
         )
         
         # Service fingerprinting for open ports
         services = []
-        with concurrent.futures.ThreadPoolExecutor(max_workers=5) as executor:
-            future_to_port = {
-                executor.submit(NetworkScanner.service_fingerprinting, self.target, port): port 
-                for port in open_ports
-            }
-            
-            for future in concurrent.futures.as_completed(future_to_port):
-                service_info = future.result()
-                services.append(service_info)
+        if self.config['scan']['service_detection']:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=5) as executor:
+                future_to_port = {
+                    executor.submit(NetworkScanner.service_fingerprinting, self.target, port): port 
+                    for port in open_ports
+                }
+                
+                for future in concurrent.futures.as_completed(future_to_port):
+                    service_info = future.result()
+                    services.append(service_info)
                 
         # Save results
         with open(self.scan_dir / "02_advanced_port_scan.md", 'w') as f:
@@ -498,16 +500,19 @@ class EnhancedNetworkReconPipeline:
         self.log("Generating comprehensive reports...", "info")
         
         # HTML Report
-        if HAS_JINJA2:
-            self._generate_html_report()
-        else:
-            self._generate_basic_html_report()
+        if "html" in self.config['output']['formats']:
+            if HAS_JINJA2:
+                self._generate_html_report()
+            else:
+                self._generate_basic_html_report()
             
         # JSON Report
-        self._generate_json_report()
+        if "json" in self.config['output']['formats']:
+            self._generate_json_report()
         
         # Markdown Report
-        self._generate_markdown_report()
+        if "md" in self.config['output']['formats']:
+            self._generate_markdown_report()
         
         # Executive Summary
         self._generate_executive_summary()
@@ -628,36 +633,66 @@ class EnhancedNetworkReconPipeline:
             
     def _generate_markdown_report(self):
         """Generate Markdown report"""
-        markdown = f"""
-# Network Reconnaissance Report
+        markdown = f"""# Network Reconnaissance Report
 
 ## Target: {self.results['target']}
 **Scan Date:** {self.results['timestamp']}
 **Scan Mode:** {self.results['scan_mode']}
+**Configured Scan Threads:** {self.config.get('scan', {}).get('scan_threads', 'N/A')}
+**Service Detection Enabled:** {self.config.get('scan', {}).get('service_detection', 'N/A')}
 
 ## Executive Summary
+- **Host Status:** {self.results['summary']['host_status']}
 - **Open Ports:** {len(self.results['summary']['open_ports'])}
 - **Services Found:** {len(self.results['summary']['services'])}
-- **Vulnerabilities:** {len(self.results['summary']['vulnerabilities'])}
-- **Host Status:** {self.results['summary']['host_status']}
+- **Potential Vulnerabilities:** {len(self.results['summary']['vulnerabilities'])}
 
-## Detailed Findings
 """
-        # Add services
+
+        # Detailed Open Ports
+        if self.results['summary']['open_ports']:
+            markdown += "## Open Ports\n"
+            for port in self.results['summary']['open_ports']:
+                markdown += f"- Port `{port}` is open.\n"
+            markdown += "\n"
+
+        # Detailed Services
         if self.results['summary']['services']:
-            markdown += "\n### Services\n"
+            markdown += "## Services Identified\n"
             for service in self.results['summary']['services']:
-                markdown += f"- **Port {service['port']}:**"
-                if 'banner' in service and service['banner']:
-                    markdown += f" `{service['banner']}`"
+                markdown += f"**Port:** {service.get('port', 'N/A')}\n"
+                markdown += f"  - **Protocol:** {service.get('protocol', 'TCP')}\n"
+                markdown += f"  - **Service:** {service.get('name', 'Unknown')}\n"
+                if service.get('banner'):
+                    markdown += f"  - **Banner:**\n```\n{service['banner'].strip()}\n```\n"
+                if service.get('product'):
+                    markdown += f"  - **Product:** {service['product']}\n"
+                if service.get('version'):
+                    markdown += f"  - **Version:** {service['version']}\n"
                 markdown += "\n"
-                
-        # Add vulnerabilities
+
+        # Vulnerabilities
         if self.results['summary']['vulnerabilities']:
-            markdown += "\n### Potential Vulnerabilities\n"
+            markdown += "## Potential Vulnerabilities\n"
             for i, vuln in enumerate(self.results['summary']['vulnerabilities'], 1):
                 markdown += f"{i}. {vuln}\n"
-                
+            markdown += "\n"
+
+        # Phased Scan Results
+        markdown += "## Phased Scan Overview\n"
+        for phase_key, phase_data in self.results['phases'].items():
+            markdown += f"### {phase_data['name']}\n"
+            if 'techniques' in phase_data:
+                for tech in phase_data['techniques']:
+                    markdown += f"- **{tech['name']}:** {'✅ Success' if tech['success'] else '❌ Failed'}\n"
+                    if tech.get('findings'):
+                        markdown += f"  - Findings: {tech['findings']}\n"
+                    if tech.get('output_file'):
+                        markdown += f"  - Output File: `{tech['output_file']}`\n"
+                    if tech.get('error'):
+                        markdown += f"  - Error: {tech['error']}\n"
+                markdown += "\n"
+
         with open(self.scan_dir / "recon_report.md", 'w') as f:
             f.write(markdown)
         self.log("Markdown report generated", "success")
