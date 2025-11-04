@@ -1,1 +1,6 @@
-print('Hello from net-recon')
+#!/usr/bin/env python3
+
+from recon import main
+
+if __name__ == "__main__":
+    main()

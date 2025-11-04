@@ -1,0 +1,39 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Enhanced Recon Report - {{ results.target }}</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        .header { background: #2c3e50; color: white; padding: 20px; }
+        .summary { background: #ecf0f1; padding: 15px; margin: 10px 0; }
+        .vulnerability { color: #e74c3c; font-weight: bold; }
+        .success { color: #27ae60; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Enhanced Reconnaissance Report</h1>
+        <p>Target: {{ results.target }} | Scan Date: {{ results.timestamp }}</p>
+    </div>
+    
+    <div class="summary">
+        <h2>Executive Summary</h2>
+        <p><strong>Open Ports:</strong> {{ results.summary.open_ports|length }}</p>
+        <p><strong>Services Found:</strong> {{ results.summary.services|length }}</p>
+        <p><strong>Vulnerabilities:</strong> {{ results.summary.vulnerabilities|length }}</p>
+        <p><strong>Host Status:</strong> {{ results.summary.host_status }}</p>
+    </div>
+    
+    {% if results.summary.vulnerabilities %}
+    <div class="vulnerabilities">
+        <h2>Potential Vulnerabilities</h2>
+        <ul>
+        {% for vuln in results.summary.vulnerabilities %}
+            <li class="vulnerability">{{ vuln }}</li>
+        {% endfor %}
+        </ul>
+    </div>
+    {% endif %}
+</body>
+</html>

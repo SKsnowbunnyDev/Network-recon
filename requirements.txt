@@ -1,1 +1,5 @@
-# Add dependencies
+click
+jinja2
+python-nmap
+pytest
+pytest-cov
